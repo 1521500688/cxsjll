@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>计算机基础知识在线答题系统</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans SC', sans-serif; background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); min-height: 100vh; }
+        .glass-panel { background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(10px); }
+        .question-card { transition: all 0.3s ease; border-left: 4px solid transparent; }
+        .question-card:hover { transform: translateX(4px); box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1); }
+        .question-card.active { border-left-color: #3b82f6; background: #eff6ff; }
+        .option-label { transition: all 0.2s; cursor: pointer; border: 1px solid #e2e8f0; }
+        .option-label:hover { background: #dbeafe; border-color: #93c5fd; transform: translateX(4px); }
+        .option-input:checked + .option-content { background: #2563eb; color: white; border-color: #2563eb; }
+        .correct-answer { background: #dcfce7 !important; border-color: #16a34a !important; color: #166534 !important; }
+        .wrong-answer { background: #fee2e2 !important; border-color: #dc2626 !important; color: #991b1b !important; }
+        .missed-answer { background: #fef3c7 !important; border-color: #d97706 !important; color: #92400e !important; }
+        .progress-bar { transition: width 0.5s cubic-bezier(0.4,0,0.2,1); }
+        .stat-card { background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(10px); } to { opacity:1; transform:translateY(0); } }
+        .fade-in { animation: fadeIn 0.4s ease-in; }
+        @media print { .no-print { display:none; } body { background:white; } }
+    </style>
+<base target="_blank">
+</head>
+<body class="p-4 md:p-8">
+
+    <!-- Header -->
+    <div class="max-w-5xl mx-auto mb-6 no-print">
+        <div class="glass-panel rounded-2xl p-6 shadow-2xl">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                <div>
+                    <h1 class="text-3xl font-bold text-gray-800">计算机基础知识测试</h1>
+                    <p class="text-gray-500 text-sm mt-1">共 200 题 · 单选题 · 顺序与题库一致</p>
+                </div>
+                <div class="flex gap-3 text-center">
+                    <div class="bg-white rounded-xl p-3 shadow-md min-w-[80px]">
+                        <div class="text-2xl font-bold text-blue-600" id="answeredCount">0</div>
+                        <div class="text-xs text-gray-500">已答</div>
+                    </div>
+                    <div class="bg-white rounded-xl p-3 shadow-md min-w-[80px]">
+                        <div class="text-2xl font-bold text-gray-400" id="unansweredCount">200</div>
+                        <div class="text-xs text-gray-500">未答</div>
+                    </div>
+                    <div class="bg-white rounded-xl p-3 shadow-md min-w-[80px]">
+                        <div class="text-2xl font-bold text-orange-500" id="progressPercent">0%</div>
+                        <div class="text-xs text-gray-500">进度</div>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-4 bg-gray-200 rounded-full h-3 overflow-hidden">
+                <div class="progress-bar bg-gradient-to-r from-blue-500 to-indigo-600 h-full rounded-full" id="progressBar" style="width:0%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Timer -->
+    <div class="max-w-5xl mx-auto mb-6 no-print">
+        <div class="glass-panel rounded-xl p-4 shadow-lg flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                <span class="font-mono text-lg font-bold text-gray-700" id="timer">00:00:00</span>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="submitQuiz()" class="bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white px-6 py-2 rounded-lg font-medium shadow-lg transform hover:scale-105 transition-all">提交答卷</button>
+                <button onclick="resetQuiz()" class="bg-gray-500 hover:bg-gray-600 text-white px-4 py-2 rounded-lg font-medium shadow transition-all">重置</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Questions -->
+    <div class="max-w-5xl mx-auto space-y-3" id="questionsContainer"></div>
+
+    <!-- Results Modal -->
+    <div id="resultsModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4 backdrop-blur-sm">
+        <div class="glass-panel rounded-2xl p-8 max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl transform transition-all scale-95 opacity-0" id="resultsContent">
+            <div class="text-center mb-8">
+                <div class="w-20 h-20 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-full mx-auto flex items-center justify-center mb-4 shadow-lg">
+                    <svg class="w-10 h-10 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                </div>
+                <h2 class="text-3xl font-bold text-gray-800 mb-2">答题完成！</h2>
+                <p class="text-gray-500">以下是您的答题情况分析</p>
+            </div>
+
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+                <div class="stat-card rounded-xl p-4 text-white text-center">
+                    <div class="text-3xl font-bold" id="resultScore">0</div>
+                    <div class="text-xs opacity-90">得分</div>
+                </div>
+                <div class="bg-green-500 rounded-xl p-4 text-white text-center">
+                    <div class="text-3xl font-bold" id="resultCorrect">0</div>
+                    <div class="text-xs opacity-90">正确</div>
+                </div>
+                <div class="bg-red-500 rounded-xl p-4 text-white text-center">
+                    <div class="text-3xl font-bold" id="resultWrong">0</div>
+                    <div class="text-xs opacity-90">错误</div>
+                </div>
+                <div class="bg-yellow-500 rounded-xl p-4 text-white text-center">
+                    <div class="text-3xl font-bold" id="resultUnanswered">0</div>
+                    <div class="text-xs opacity-90">未答</div>
+                </div>
+            </div>
+
+            <div class="bg-gray-50 rounded-xl p-6 mb-6">
+                <h3 class="font-bold text-gray-700 mb-4 flex items-center gap-2">
+                    <svg class="w-5 h-5 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                    错题与未答题详情
+                </h3>
+                <div id="wrongQuestionsList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+            </div>
+
+            <div class="flex gap-3 justify-center">
+                <button onclick="closeResults()" class="bg-gray-200 hover:bg-gray-300 text-gray-800 px-6 py-3 rounded-xl font-medium transition-all">继续查看</button>
+                <button onclick="window.print()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-xl font-medium transition-all">打印报告</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 清理题目文本，去掉括号中的答案标记
+        function cleanQuestion(text) {
+            // 去掉 （   X   ） 这种格式的答案标记
+            return text.replace(/（\s*[A-D]\s*）/g, '（  ）').replace(/\(   [A-D]   \)/g, '(  )');
+        }
+
+        const questions = [
+            {q:cleanQuestion("表示数据的最小单位是（   A   ）。"),options:["A、bit","B、byte","C、word","D、bite"],answer:"A"},
+            {q:cleanQuestion("边界值分析法的基本思想是：选取（   A   ）、刚刚大于或刚刚小于边界的值作为测试数据。"),options:["A、正好等于","B、远远大于","C、远远小于","D、任意"],answer:"A"},
+            {q:cleanQuestion("下列C#注释编写规范错误的是（   C   ）。"),options:["A、注释要求英文及英文的标点符号","B、重要变量必须有注释","C、允许给注释加外框","D、典型算法必须有注释"],answer:"C"},
+            {q:cleanQuestion("UML由（   A   ），图，模型元素，通用机制组成。"),options:["A、视图","B、对象","C、类","D、属性"],answer:"A"},
+            {q:cleanQuestion("设有定义 int x = 5 ；则执行 x += x + 5；后， x 的值为（   B   ）"),options:["A、10","B、15","C、20","D、25"],answer:"B"},
+            {q:cleanQuestion("用计算机进行数据处理，从简单到复杂已经历了三个发展阶段，下列说法错误的是（   B   ）。"),options:["A、电子数据处理","B、智能数据收集","C、管理信息系统","D、决策支持系统"],answer:"B"},
+            {q:cleanQuestion("我们常见的计算机专业词汇构词方法有派生法、复合法和（   D   ）。"),options:["A、规律法","B、联合法","C、联想法","D、缩略法"],answer:"D"},
+            {q:cleanQuestion("（   A   ）是基于经验和直觉推测程序中所有可能存在的各种错误。"),options:["A、错误推测法","B、等价类划分法","C、边界值分析法","D、因果图方法"],answer:"A"},
+            {q:cleanQuestion("（   A   ）是表达系统的某一特征的UML建模元素的子集。"),options:["A、视图","B、图","C、模型元素","D、通用机制"],answer:"A"},
+            {q:cleanQuestion("CHM文件是一种（   A   ）。"),options:["A、已编译的HTML文件","B、已编译的C#文件","C、已编译的ASP文件","D、已编译的ASP.NET文件"],answer:"A"},
+            {q:cleanQuestion("下面哪一个语句是正确的？（   B   ）"),options:["A、short myshort = 99S","B、int t = \"abc\".length()","C、float z = 1.0","D、char c = 17c"],answer:"B"},
+            {q:cleanQuestion("由\"（   B   ）\"共同构成的标签称为双标签。"),options:["A、《》…《/》","B、<>… </>","C、{}…{/}","D、[]… [/]"],answer:"B"},
+            {q:cleanQuestion("下列说法正确的是（   C   ）。"),options:["A、导入包会影响程序的性能","B、包存储在类库中","C、包是类的容器","D、上述说法都不对"],answer:"C"},
+            {q:cleanQuestion("下面关于软件测试原则的说法正确的是（   B   ）。"),options:["A、软件开发人员应该尽量晚的开始测试","B、测试人员不应测试自己所写的程序","C、执行测试计划不需要很严格","D、测试用例设计时，应当包含合理的输入条件，而不应包含不合理的输入条件"],answer:"B"},
+            {q:cleanQuestion("算术表达式 1+2/3-4*5 的值为（   B   ）"),options:["A、1","B、-19","C、-5","D、0"],answer:"B"},
+            {q:cleanQuestion("（   A   ）描述系统应该具备的功能。"),options:["A、用例视图","B、逻辑视图","C、组件视图","D、部署视图"],answer:"A"},
+            {q:cleanQuestion("Java 中，用（   A   ）关键字定义常量。"),options:["A、final","B、#define","C、float","D、const"],answer:"A"},
+            {q:cleanQuestion("执行完语句 int  [ ] x = new int [25]；后，则下列哪项说法是正确的？（   A   ）"),options:["A、x [24]值为 0","B、x [24]值未定义","C、x [25]值为 0","D、x [0]值为空"],answer:"A"},
+            {q:cleanQuestion("下面关于 JAVA 语言中的方法不正确的是（   C   ）"),options:["A、JAVA 中的方法参数传递是传值调用，而不是地址调用","B、方法体是对方法的实现，包括变量声明和 JAVA 的合法调用","C、如果程序定义了一个或多个构造方法，在创建对象时，也可以让系统自动生成空的构造方法","D、类的私有方法不能被其子类直接访问"],answer:"C"},
+            {q:cleanQuestion("当今计算机的结构是根据（   A   ）的设计思想制造的。"),options:["A、冯·诺依曼","B、莱布尼茨","C、比尔·盖茨","D、祖冲之"],answer:"A"},
+            {q:cleanQuestion("计算机系统中用来连接 CPU、内存储器和 I/O 接口的总线称为系统总线。（   B   ）总线属于系统总线技术的一种。"),options:["A、IEEE1394","B、PCI","C、RS-232","D、USB"],answer:"B"},
+            {q:cleanQuestion("（   B   ）建模技术包括两部分即：对语境建模和对需求建模。"),options:["A、活动图","B、用例图","C、协作图","D、对象图"],answer:"B"},
+            {q:cleanQuestion("《中华人民共和国著作权法》自（   D   ）起开始实施。"),options:["A、1990-9-7","B、1991-1-1","C、1991-10-1","D、1991-6-1"],answer:"D"},
+            {q:cleanQuestion("在白盒测试中，在取值（   C   ），即可操作范围内运行所有循环。"),options:["A、上边界","B、下边界","C、上、下边界","D、无边界"],answer:"C"},
+            {q:cleanQuestion("增值式集成方式可以分为（   D   ）类。①自顶向下②混合式③自外向内④自内向外⑤自底向上"),options:["A、①③④⑤","B、②③④","C、①②③④⑤","D、①②⑤"],answer:"D"},
+            {q:cleanQuestion("关于信息类法律法规的作用，表述不正确的是（   D   ）。"),options:["A、规范信息活动","B、保护知识产权","C、解决信息矛盾","D、保护个人信息主权"],answer:"D"},
+            {q:cleanQuestion("程序设计语言一般可分为三大类，下列选项中错误的是（   D   ）。"),options:["A、机器语言","B、汇编语言","C、高级语言","D、低级语言"],answer:"D"},
+            {q:cleanQuestion("通过系统配置实用程序的（   B   ）选项卡可以快速地查看和编辑SYSTEM.INI文件。"),options:["A、BOOT.INI","B、SYSTEM.INI","C、DESKTOP.INI","D、WIN.INI"],answer:"B"},
+            {q:cleanQuestion("借助 Microsoft HTML Help Workshop 编译器，将一个或多个 html 和图像文件编译成一个（   D   ）文件。"),options:["A、.exe","B、.pdf","C、.htm","D、.chm"],answer:"D"},
+            {q:cleanQuestion("操作系统是对（   C   ）进行管理的软件。"),options:["A、软件","B、硬件","C、计算机资源","D、应用程序"],answer:"C"},
+            {q:cleanQuestion("计算机是一种能够按照人们编写的程序连续、自动地工作，对输入的数据信息进行加工、存储、传送处理的（   A   ）。"),options:["A、电子设备","B、大规模集成电路","C、网络设备","D、计算设备"],answer:"A"},
+            {q:cleanQuestion("在规定了输入数据的一组值(假定 n 个)，并且程序要对每一个输入值分别处理的情况下，可以确立（   D   ）有效等价类和(      )无效等价类。"),options:["A、一个，一个","B、一个， n 个","C、n 个， n 个","D、n 个，一个"],answer:"D"},
+            {q:cleanQuestion("（   B   ）是指从事一定职业劳动的人们，在长期的职业活动中形成的行为规范。"),options:["A、职业规范","B、职业道德","C、社会道德","D、职业技能"],answer:"B"},
+            {q:cleanQuestion("当使用域用户账户作为SQL Server服务的启动账户时，该账户必须有（   B   ）的权限。"),options:["A、打开服务器","B、打开服务日志","C、建立用户","D、备份文件"],answer:"B"},
+            {q:cleanQuestion("（   C   ）适合于检查程序输入条件的各种组合情况。"),options:["A、错误推测法","B、等价类划分法","C、因果图方法","D、边界值分析法"],answer:"C"},
+            {q:cleanQuestion("在面向对象设计方法中接口设计称为（   A   ）。"),options:["A、对象设计","B、响应设计","C、信息设计","D、消息设计"],answer:"A"},
+            {q:cleanQuestion("统一建模语言又称（   A   ）。"),options:["A、UML","B、MUL","C、LUM","D、ULM"],answer:"A"},
+            {q:cleanQuestion("C#中使用（   C   ）实现状态栏的设计。"),options:["A、ToolStrip类","B、ToolBar类","C、StatusBar类","D、TitleBar类"],answer:"C"},
+            {q:cleanQuestion("（   A   ）是对事实、概念或指令的一种特殊表达形式。"),options:["A、数据","B、数据元素","C、数据项","D、数据结构"],answer:"A"},
+            {q:cleanQuestion("在B/S模式中主流语言包括（   A   ）。"),options:["A、C#","B、C","C、VB","D、PASCAL"],answer:"A"},
+            {q:cleanQuestion("进行数据库连接的时候，会产生（   B   ）异常。"),options:["A、ClassNotFoundException","B、SQLExcepttion","C、NullPointException","D、ArrayIndexOutOfBoundsException"],answer:"B"},
+            {q:cleanQuestion("开发软件所需高成本和产品的低质量之间有着尖锐的矛盾，这种现象叫做（   B   ）。"),options:["A、软件工程","B、软件危机","C、软件冲突","D、软件产生"],answer:"B"},
+            {q:cleanQuestion("（   B   ）将所有单元组装成模块,测试各部分工作是否达到相应技术指标及要求的活动。"),options:["A、单元测试","B、集成测试","C、系统测试","D、验收测试"],answer:"B"},
+            {q:cleanQuestion("TCP/IP传输层分为不同的协议（   A   ）。"),options:["A、TCP和UDP","B、TCP和IP","C、UDP和IP","D、TCP，UDP和IP"],answer:"A"},
+            {q:cleanQuestion("就错误的类型而言，（   B   ）是程序内部错误，是一种编程错误。"),options:["A、应用错误","B、程序错误","C、功能错误","D、性能错误"],answer:"B"},
+            {q:cleanQuestion("以下正确的 C 语言函数形式是（   D   ）。"),options:["A、double fun(int x,int y) {z=x+y; return z;}","B、fun(int x,y) {int z; return z;}","C、fun(x,y) {int x,y; double z; z=x+y; return z;}","D、double fun(int x,int y) {double z; z=x+y; return z;}"],answer:"D"},
+            {q:cleanQuestion("关于计算机的主要特点，表述不正确的是（   D   ）。"),options:["A、运算速度快","B、运算精度高","C、存储容量大","D、应用范围广"],answer:"D"},
+            {q:cleanQuestion("工具栏一般位于主框架窗口的（   B   ）。"),options:["A、下部","B、上部","C、左部","D、右部"],answer:"B"},
+            {q:cleanQuestion("迄今为止人类一共经历了（   D   ）次信息革命。"),options:["A、1","B、2","C、4","D、5"],answer:"D"},
+            {q:cleanQuestion("下列关于 HTMLHelpWorkshop 说法正确的是（   C   ）。"),options:["A、不可以浏览、编辑和转换图形","B、不可以对 HTML 文件进行压缩","C、不可以截取屏幕图形","D、不可以编辑声音和图像"],answer:"C"},
+            {q:cleanQuestion("（   A   ）是控制 Windows 用户窗口环境概貌的文件。"),options:["A、WIN.INI","B、SYSTEM.INI","C、BOOT.INI","D、DESKTOP.INI"],answer:"A"},
+            {q:cleanQuestion("（   B   ）是存储基本输入输出程序的专用芯片。"),options:["A、CMOS","B、BIOS","C、南桥","D、北桥"],answer:"B"},
+            {q:cleanQuestion("下列哪个数代表十六进制整数（   D   ）"),options:["A、0123","B、1900","C、fa00","D、0xa2"],answer:"D"},
+            {q:cleanQuestion("需求分析员与用户面谈时应当（   D   ）。①注意礼节②应事先了解用户的身份、背景③应该先了解细节问题，再了解宏观问题。④避免片面地听取某些用户的需求"),options:["A、①②③④","B、①②③","C、②③④","D、①②④"],answer:"D"},
+            {q:cleanQuestion("（   C   ）重点说明软件的交互。"),options:["A、时序用例","B、业务用例","C、系统用例","D、测试用例"],answer:"C"},
+            {q:cleanQuestion("在系统配置实用程序的（   A   ）选项卡下可以对 BOOT.INI 文件进行管理，配置多操作系统的启动菜单。"),options:["A、BOOT.INI","B、SYSTEM.INI","C、WIN.INI","D、DESKTOP.INI"],answer:"A"},
+            {q:cleanQuestion("下列说法关于原型的说法错误的是（   D   ）。"),options:["A、要求体现主要的功能","B、提供基本的界面风格","C、展示比较模糊的部分，以便于确认或进一步明确","D、原型不可运行"],answer:"D"},
+            {q:cleanQuestion("下列不是总线的性能指标的是（   A   ）。"),options:["A、总线长度","B、总线位宽","C、总线工作频率","D、总线带宽"],answer:"A"},
+            {q:cleanQuestion("OSI 以下各层的基本作用是：会话层(Sersion)是（   B   ）。"),options:["A、为上层数据表示提供一组应用处理功能","B、不参与数据传输，但参与对数据传输的管理","C、为用户提供对 OSI 多层环境的访问界面","D、每一层之间通过接口连接。"],answer:"B"},
+            {q:cleanQuestion("有以下C程序：char fun(char x ,char y) { if(x)return y；} main() { int a='9' ,b='8' ,c='7'； printf(\"%c/n\" ,fun(fun(a ,b) ,fun(b ,c)))；} 程序的执行结果是（   D   ）"),options:["A、函数调用出错","B、8","C、9","D、7"],answer:"D"},
+            {q:cleanQuestion("关于计算机的主要特点，表述正确的是（   C   ）。"),options:["A、运算速度快、运算精度高、应用范围广、能连续的、自动地运行工作","B、运算速度快、运算精度高、存储容量大、处理信息多","C、运算速度快、运算精度高、存储容量大、能连续的、自动地运行工作","D、运算速度快、运算精度高、应用范围广、能连续的、处理信息多"],answer:"C"},
+            {q:cleanQuestion("在.NET Framework 中，组件是指实现（   B   ）接口的一个类。"),options:["A、System.ComponentModel.Design","B、System.ComponentModel.IComponent","C、System.CodeDom.Compiler","D、System.Configuration.Assemblies"],answer:"B"},
+            {q:cleanQuestion("下面是关于解释程序和编译程序的论述，其中正确的一条是（   C   ）。"),options:["A、编译程序和解释程序均能产生目标程序","B、编译程序和解释程序均不能产生目标程序","C、编译程序能产生目标程序而解释程序则不能","D、编译程序不能产生目标程序而解释程序能"],answer:"C"},
+            {q:cleanQuestion("下列 C#注释编写规范正确的是（   A   ）。"),options:["A、注释要求英文及英文的标点符号","B、每行注释的最大长度为 200 个字符","C、允许给注释加外框","D、将注释与注释分隔符用一个 TAB 分开"],answer:"A"},
+            {q:cleanQuestion("用户账号包括用户名和密码、（   C   ），用户使用计算机和网络，以及访问资源的权力和权限。"),options:["A、用户属性","B、用户服务","C、用户关系组","D、用户所有者"],answer:"C"},
+            {q:cleanQuestion("SQL Server 2000 标准版不支持的操作系统是（   B   ）。"),options:["A、Windows2000 Server","B、Windows2000 Profession","C、Windows2000 Advanced Server","D、WindowsNT4.0 Server"],answer:"B"},
+            {q:cleanQuestion("关于算法的基本特点，下列表述错误的是（   D   ）。"),options:["A、有穷性","B、确定性","C、可行性","D、可入不可出"],answer:"D"},
+            {q:cleanQuestion("（   D   ）是在计算机硬件和操作系统之上，支持应用软件开发和运行的系统软件。"),options:["A、组件","B、控件","C、插件","D、中间件"],answer:"D"},
+            {q:cleanQuestion("下面关于数组定义语句不正确的是（   D   ）"),options:["A、int[]a1,a2","B、int a0[]={1,2,3,4,5}","C、double[] d=new double[8]","D、float f[]=new{2.0f.3.5f,5.6f,7.8f)"],answer:"D"},
+            {q:cleanQuestion("设某棵三叉树中有 40 个结点，则该三叉树的最小高度为（   B   ）。"),options:["A、3","B、4","C、5","D、6"],answer:"B"},
+            {q:cleanQuestion("下列法律法规中，（   C   ）不是针对传统信息技术和信息工具制定的法律法规。"),options:["A、统计法","B、商标法","C、消费者权益保护法","D、著作权法"],answer:"C"},
+            {q:cleanQuestion("数据模型针对不同数据对象和应用目的进行分类，表述不正确的是（   D   ）。"),options:["A、概念数据模型","B、逻辑数据模型","C、物理数据模型","D、抽象数据模型"],answer:"D"},
+            {q:cleanQuestion("操作系统安全第一级控制将用户分为三类，不包括（   C   ）。"),options:["A、文件创建者","B、文件主合作者","C、文件修改者","D、其他用户"],answer:"C"},
+            {q:cleanQuestion("下列（   B   ）描述的算法不能直接上机运行，但简明清晰，容易编写和阅读，应用广泛。"),options:["A、高级程序设计语言","B、类高级程序设计语言","C、自然语言","D、图示语言"],answer:"B"},
+            {q:cleanQuestion("（   D   ）是主要影响计算的精度和速度的性能指标。"),options:["A、输入输出数据传输速率","B、可靠性","C、主存容量","D、字长"],answer:"D"},
+            {q:cleanQuestion("（   A   ）是把所有可能的输入数据划分成若干部分，然后从每一个子集中选取少数具有代表性的数据作为测试用例。"),options:["A、等价类划分法","B、边界值测试","C、基于决策表的测试","D、路径测试"],answer:"A"},
+            {q:cleanQuestion("在C#中流类要处理两个实体：（   C   ）。"),options:["A、文件和数据","B、链表和队列","C、文件和流","D、数据和流"],answer:"C"},
+            {q:cleanQuestion("高层互连是指传输层及其以上各层协议不同的网络之间的互连，实现高层互连的设备是（   D   ）。"),options:["A、中继器","B、网桥","C、路由器","D、网关"],answer:"D"},
+            {q:cleanQuestion("下列表示先进先出的是（   B   ）。"),options:["A、FTP","B、FIFO","C、FAT","D、FAX"],answer:"B"},
+            {q:cleanQuestion("array data type 表示（   B   ）。"),options:["A、数组类型","B、数组数据类型","C、语言结构","D、阵列模式"],answer:"B"},
+            {q:cleanQuestion("下列不属于 Office2003 中组件的是（   B   ）。"),options:["A、word","B、SQL server","C、excel","D、powerpoint"],answer:"B"},
+            {q:cleanQuestion("（   C   ）指的是动态链接库。"),options:["A、GUI","B、API","C、DLL","D、UML"],answer:"C"},
+            {q:cleanQuestion("在信息技术条件下，保护个人信息采取的措施不当的是（   A   ）。"),options:["A、接受不明的移动硬盘拷贝个人计算机资料","B、不在电脑上保存自己的信箱密码","C、不将计算机交给不明人员修理","D、不得随意将自己的计算机借给别人用"],answer:"A"},
+            {q:cleanQuestion("（   C   ）是计算机各种部件相互连接的纽带和桥梁。"),options:["A、CPU","B、内存","C、主板","D、硬盘"],answer:"C"},
+            {q:cleanQuestion("下列（   B   ）的地位低于宪法，高于其它法。"),options:["A、主席令","B、法律","C、宪法","D、刑法"],answer:"B"},
+            {q:cleanQuestion("SQL Server 2000 是（   A   ）公司推出的数据库管理系统。"),options:["A、Microsoft","B、Oracle","C、Sybase","D、IBM"],answer:"A"},
+            {q:cleanQuestion("若用如下的 SQL 语句创建了一个表 S: CREATE TABLE S(Sid CHAR(6) NOT NULL， SNAME CHAR (8) NOT NULL，SEX CHAR (2)，AGE INT )，今向 S 表插入如下行时，（   B   ）可以被插入。"),options:["A、( '991001'， '李明芳'，女， '23' )","B、( '990746'， '张为'，NULL ，NULL )","C、(NULL， '陈道一'， '男' ，32)","D、( '992345'，NULL， '女' ，25)"],answer:"B"},
+            {q:cleanQuestion("当今计算机的结构是根据（   A   ）的设计思想制造的。"),options:["A、冯·诺依曼","B、莱布尼茨","C、比尔·盖茨","D、祖冲之"],answer:"A"},
+            {q:cleanQuestion("设计一个新的测试用例，使其覆盖（   D   ）尚未被覆盖的有效等价类。"),options:["A、一个","B、两个","C、三个","D、尽可能多的"],answer:"D"},
+            {q:cleanQuestion("一组记录的关键字为{45，80，50，40，42，85}，则利用堆排序的方法建立的初始堆为（   B   ）。"),options:["A、80 45 50 40 42 85","B、85 80 50 40 42 45","C、85 80 50 45 42 40","D、85 50 80 42 45 40"],answer:"B"},
+            {q:cleanQuestion("职业道德是指从事一定（   A   ）的人们，在长期的职业活动中形成的行为规范。"),options:["A、职业劳动","B、社会活动","C、职业活动","D、职业规范"],answer:"A"},
+            {q:cleanQuestion("下列四个选项中，（   A   ）在我国法律体系中处于最低位置。"),options:["A、行政规章","B、行政法规","C、刑法","D、法律"],answer:"A"},
+            {q:cleanQuestion("添加用户账号时用户名不能超过（   A   ）。"),options:["A、20 个字节","B、10 个字节","C、20 个汉字","D、30 个字节"],answer:"A"},
+            {q:cleanQuestion("（   C   ）认为世界上最早的二进制表示法就是中国的八卦。"),options:["A、比尔·盖茨","B、祖冲之","C、莱布尼兹","D、冯．诺依曼"],answer:"C"},
+            {q:cleanQuestion("在 Word 中，如果要选择多处不连续的文本，可以（   C   ）。"),options:["A、按住 Shift 键不放，用鼠标分别选中欲选择的文本","B、按住 Alt 键不放，用鼠标分别选中欲选择的文本","C、按住 Ctrl 键不放，用鼠标分别选中欲选择的文本","D、无法做到"],answer:"C"},
+            {q:cleanQuestion("通常微机的ROM大小在（   A   ）之间。"),options:["A、40K~128K","B、40K~64K","C、10K~64K","D、40K~64M"],answer:"A"},
+            {q:cleanQuestion("TCP/IP的层次中，（   B   ）的功能主要由IP来提供，提供端到端的分组分发功能。"),options:["A、链路层","B、网络层","C、传输层","D、应用层"],answer:"B"},
+            {q:cleanQuestion("下列关于 Windows 程序的命名规则叙述错误的是（   D   ）。"),options:["A、少用缩写词","B、类的静态成员变量在一般变量前加上 ms_","C、命名时避免使用国际组织占用的格式","D、在名字中多用数字编号"],answer:"D"},
+            {q:cleanQuestion("usermod常用的参数中，（   B   ）可以修改用户账户的注释文本。"),options:["A、-d","B、-c","C、-g","D、-e"],answer:"B"},
+            {q:cleanQuestion("世界上第一台计算机ENIAC采用的是（   A   ）。"),options:["A、电子管","B、晶体管","C、集成电路","D、大规模集成电路"],answer:"A"},
+            {q:cleanQuestion("（   B   ）即活动服务器页面。"),options:["A、JSP","B、ASP","C、PSP","D、PHP"],answer:"B"},
+            {q:cleanQuestion("在匈牙利命名规则中，变量名以一个或多个小写字母开始，这些字母表示变量的（   B   ）。"),options:["A、含义","B、类型","C、大小","D、格式"],answer:"B"},
+            {q:cleanQuestion("类图的中间部分包含（   D   ）。"),options:["A、类的名称","B、类的操作","C、类的方法","D、类的属性"],answer:"D"},
+            {q:cleanQuestion("下面关于继承的描述正确的是（   C   ）"),options:["A、在 Java 中只允许单一继承","B、在 Java 中一个类只能实现一个接口","C、在 Java 中一个类不能同时继承一个类和实现一个接口","D、Java 的单一继承使代码不可靠"],answer:"C"},
+            {q:cleanQuestion("可以使用（   A   ）命令修改用户账号。"),options:["A、usermod","B、useradd","C、userdel","D、userfid"],answer:"A"},
+            {q:cleanQuestion("媒体指的是信息的物理载体和信息的存在与表现形式，下列不是媒体载体的是（   A   ）。"),options:["A、数据线","B、光盘","C、磁盘","D、卡片"],answer:"A"},
+            {q:cleanQuestion("下列属于开发和管理维护的限制的是（   D   ）。"),options:["A、性能","B、可靠性","C、安全/保密性","D、开发方法"],answer:"D"},
+            {q:cleanQuestion("职业道德是指从事一定职业劳动的人们，在长期的（   D   ）中形成的行为规范。"),options:["A、职业生涯","B、社会活动","C、职业规范","D、职业活动"],answer:"D"},
+            {q:cleanQuestion("EXE格式通常有（   B   ）之分。"),options:["A、32位和64位","B、16位和32位","C、8位和16位","D、64位和128位"],answer:"B"},
+            {q:cleanQuestion("第一代计算机所用电子元器件是（   A   ）。"),options:["A、电子管","B、晶体管","C、半导体","D、小规模集成电路"],answer:"A"},
+            {q:cleanQuestion("（   B   ）是为Windows开发的一套通用TCP/IP编程接口，类似于UNIX下的Socket。"),options:["A、Sockwin","B、Winsock","C、Winsocket","D、Socketwin"],answer:"B"},
+            {q:cleanQuestion("PrintDocument 类中（   D   ）用来指定文档名称，出现在打印机状态窗口中。"),options:["A、PrinterSettings 属性","B、PrintController 属性","C、DefaultPageSettings 属性","D、DocumentName 属性"],answer:"D"},
+            {q:cleanQuestion("关于多媒体技术发展的领域，下列表述不正确的是（   C   ）。"),options:["A、多媒体通信网络的研究","B、智能处理","C、形成独立学科","D、多媒体标准的规范"],answer:"C"},
+            {q:cleanQuestion("自动类型转换是按优先关系从低级数据转换成高级数据，规定的优先次序是（   A   ）"),options:["A、byte,short,char→int→long→float→double","B、float→int→long→byte,short,char→double","C、int→long→float→double→byte,short,char","D、double→int→float→long→byte,short,char"],answer:"A"},
+            {q:cleanQuestion("我国自行研制开发的高性能通用 CPU 芯片—龙芯 2 号属于（   D   ）位 CPU。"),options:["A、16","B、32","C、128","D、64"],answer:"D"},
+            {q:cleanQuestion("用例分为系统用例和（   B   ）。"),options:["A、时序用例","B、业务用例","C、测试用例","D、对象用例"],answer:"B"},
+            {q:cleanQuestion("下面关于计算机病毒描述正确的是（   C   ）。"),options:["A、计算机病毒是程序，计算机感染病毒后，可以找出病毒程序，进而清除它","B、只要计算机系统能够使用，就说明没有被病毒感染","C、软磁盘写保护后，使用时一般不会被感染上病毒","D、只要计算机系统的工作不正常，一定是被病毒感染了"],answer:"C"},
+            {q:cleanQuestion("下列说法中，不正确的一个是（   C   ）。"),options:["A、switch 语句的功能可以由 if…else if 语句来实现","B、若用于比较的数据类型为 double 型，则不可以用 switch 语句来实现","C、if…else if 语句的执行效率总是比 switch 语句高","D、case 子句中可以有多个语句，并且不需要大括号{}括起来"],answer:"C"},
+            {q:cleanQuestion("（   C   ）方法的作用是创建并返回一个与 SqlConnection 相关联的 SqlCommand 对象。"),options:["A、ExecuteReader ( )","B、Open ( )","C、CreateCommand ( )","D、ExecuteNonQuery ( )"],answer:"C"},
+            {q:cleanQuestion("（   B   ）描述的是对象活动的顺序关系所遵循的规则，它着重表现的是系统的行为，而非系统的处理过程。"),options:["A、流程图","B、活动图","C、对象图","D、类图"],answer:"B"},
+            {q:cleanQuestion("我国出台的关于道德方面的纲领性文件是（   C   ）。"),options:["A、公民文明建设纲要","B、公民道德法规建设纲要","C、公民道德建设实施纲要","D、公民爱国运动与道德规范纲要"],answer:"C"},
+            {q:cleanQuestion("以下哪些不是 UDP 协议的特性（   A   ）。"),options:["A、提供可靠服务","B、提供无连接服务","C、提供端到端服务","D、提供全双工服务"],answer:"A"},
+            {q:cleanQuestion("在JAVA 中，以下（   C   ）类的对象以键-值的方式存储对象"),options:["A、java.util.List","B、java.util.ArrayList","C、java.util.HashMap","D、java.util.LinkedList"],answer:"C"},
+            {q:cleanQuestion("下列选项中（   B   ）CPU的运算性能无关。"),options:["A、运算速度","B、总线频率","C、字长","D、主频"],answer:"B"},
+            {q:cleanQuestion("珠算盘是（   A   ）人民发明并首先使用的。"),options:["A、中国","B、朝鲜","C、韩国","D、日本"],answer:"A"},
+            {q:cleanQuestion("在实际编程中，往往需要基于 TCP/IP 的网络（   D   ）处理。"),options:["A、分频","B、分时","C、同步","D、异步"],answer:"D"},
+            {q:cleanQuestion("下列法律法规中，（   A   ）是针对传统信息技术和信息工具制定的法律法规。"),options:["A、公司法","B、律师法","C、法官法","D、宪法"],answer:"A"},
+            {q:cleanQuestion("面向对象设计是将创建的（   D   ）转变成(      )。"),options:["A、设计模型，分析模型","B、分析模型，数据模型","C、数据模型，分析模型","D、分析模型，设计模型"],answer:"D"},
+            {q:cleanQuestion("性能测试即测试软件处理事务的（   D   ）。"),options:["A、功能","B、完整性","C、正确性","D、速度"],answer:"D"},
+            {q:cleanQuestion("（   C   ）表示事务中只能包含数据处理语句，事务中的数据定义语句将引起事务立即提交。"),options:["A、SQL_TC_NONE","B、SQL_TC_DML","C、SQL_DDL_COMMIT","D、SQL_DDL_IGNORE"],answer:"C"},
+            {q:cleanQuestion("WIN.INI是（   B   ）的文件。"),options:["A、存放Windows启动时所需重要配置信息","B、控制Windows用户窗口环境概貌","C、管理多操作系统的启动设置","D、存放桌面配置信息"],answer:"B"},
+            {q:cleanQuestion("在选择诊断启动模式后，系统（   C   ）。"),options:["A、加载所有驱动和系统服务","B、有选择的加载驱动和服务","C、加载基本的驱动与服务","D、不加载任何驱动和服务"],answer:"C"},
+            {q:cleanQuestion("（   D   ）是研究用户要求以得到系统或软件需求的定义的过程。"),options:["A、系统测试","B、系统编码","C、系统设计","D、需求分析"],answer:"D"},
+            {q:cleanQuestion("下列选项中,用来尽可能隐蔽对象的内部细节的特性是（   B   ）"),options:["A、重载","B、封装","C、继承","D、多态"],answer:"B"},
+            {q:cleanQuestion("安装操作系统时，有一些组就已经安装在 Builtin 和 User 文件夹中了。这些组称为（   A   ）。"),options:["A、内置组","B、外置组","C、默认组","D、功能组"],answer:"A"},
+            {q:cleanQuestion("传输控制协议又称（   B   ）。"),options:["A、UDP","B、TCP","C、IP","D、IPX"],answer:"B"},
+            {q:cleanQuestion("RAM 代表的是（   C   ）。"),options:["A、只读存储器","B、高速缓存器","C、随机存储器","D、软盘存储器"],answer:"C"},
+            {q:cleanQuestion("（   D   ）是用来显示应用程序的一些状态。"),options:["A、工具栏","B、菜单栏","C、标题栏","D、状态栏"],answer:"D"},
+            {q:cleanQuestion("UML是一种（   B   ）语言。"),options:["A、程序设计","B、文档","C、数据库","D、测试"],answer:"B"},
+            {q:cleanQuestion("对（   C   ）建模时可以首先处理顺序动作，接着处理分支与合并等条件行为，然后处理分叉与汇合等并发行为。"),options:["A、动作状态","B、对象流","C、动作流","D、活动状态"],answer:"C"},
+            {q:cleanQuestion("（   B   ）描述了系统的行为、特性或属性。"),options:["A、设计","B、需求","C、测试","D、编码"],answer:"B"},
+            {q:cleanQuestion("（   D   ）提供了一种比菜单更快捷的用户接口。"),options:["A、编辑栏","B、标题栏","C、状态栏","D、工具栏"],answer:"D"},
+            {q:cleanQuestion("（   D   ）字符集包括一些没有存储在数据库内的图形字符。"),options:["A、Code Page 850","B、ANSI","C、ISO 8859－1","D、Code Page 430"],answer:"D"},
+            {q:cleanQuestion("已知有关系模式 R(S_NO，S_NAME，AGE)，其中 S-NO 表示学生的学号，类型为 Char[8]，其前 4 位表示入学年份。查询所有 2014 年入学的学生姓名 (S_NAME)，SQL 语句是（   B   ）。"),options:["A、SELECT S_NAME FROM R WHERE S_NO ='2014％ '","B、SELECT S_NAME FROM R WHERE S_NO LIKE '2014％ '","C、SELECT S_NAME FROM R WHERE S_NO ='2014％ '","D、SELECT S_NAME FROM R WHERE S_NO LIKE '2014'"],answer:"B"},
+            {q:cleanQuestion("在计算机主板前面板接口插针上（   D   ）表示为硬盘指示灯的插针。"),options:["A、SPK","B、PWRLED","C、RESET","D、HDDLED"],answer:"D"},
+            {q:cleanQuestion("用例描述中的（   C   ）指在用例结束时，系统应置于什么状态。"),options:["A、基本事件流","B、扩展事件流","C、后置条件","D、前置条件"],answer:"C"},
+            {q:cleanQuestion("职业道德作为职业行为准则，有其它的（   C   ）不具备的特征。"),options:["A、社会行为准则","B、工作行为准则","C、职业行为准则","D、社会交往准则"],answer:"C"},
+            {q:cleanQuestion("由于软件开发工具一般都较为庞大，复杂，因而要首先考虑其(1)与 (2)，以使其既实用又灵活。（   C   ）"),options:["A、(1)代码生成 (2)文档生成","B、(1)项目管理 (2)版本管理","C、(1)功能设计 (2)总体结构","D、(1)信息库的内容 (2)信息库的管理"],answer:"C"},
+            {q:cleanQuestion("我国生产的银河系列计算机属于（   B   ）。"),options:["A、大型主机","B、巨型机","C、工作站","D、个人计算机"],answer:"B"},
+            {q:cleanQuestion("数据的最小单位是（   A   ）。"),options:["A、数据项","B、数据节","C、字节","D、字长"],answer:"A"},
+            {q:cleanQuestion("在计算机信息安全方面面临的威胁不包括（   A   ）。"),options:["A、授权访问","B、计算机病毒传播","C、信息泄露或丢失","D、破坏数据完整性"],answer:"A"},
+            {q:cleanQuestion("边界值分析法的基本思想是：选取正好等于、刚刚大于或（   D   ）边界的值作为测试数据。"),options:["A、任意","B、远远大于","C、远远小于","D、刚刚小于"],answer:"D"},
+            {q:cleanQuestion("SQL Server2000可以使用（   B   ）创建表。"),options:["A、查询分析器","B、企业管理器","C、服务管理器","D、事件探查器"],answer:"B"},
+            {q:cleanQuestion("（   A   ）是存放 Windows 启动时所需重要配置信息的文件。"),options:["A、SYSTEM.INI","B、BOOT.INI","C、DESKTOP.INI","D、WIN.INI"],answer:"A"},
+            {q:cleanQuestion("（   B   ）其结构和电子表格相似，由行和列组成。"),options:["A、数据记录","B、数据库表","C、数据字段","D、数据属性"],answer:"B"},
+            {q:cleanQuestion("CPU主要由几个因素决定，以下错误的是（   B   ）。"),options:["A、字长","B、功率","C、主频","D、指令功能强弱"],answer:"B"},
+            {q:cleanQuestion("（   A   ）又称传输控制协议/互联网络协议。"),options:["A、TCP/IP","B、CSMA/CD","C、ISO/OSI","D、IPX/SPX"],answer:"A"},
+            {q:cleanQuestion("下列语句不属于循环语句的是（   D   ）"),options:["A、while 语句","B、do-while 语句","C、for 语句","D、if-else if 语句"],answer:"D"},
+            {q:cleanQuestion("软件测试中根据测试用例设计的方法的不同可分为黑盒测试和白盒测试两种，它们（   D   ）。"),options:["A、前者属于静态测试，后者属于动态测试","B、都属于静态测试","C、前者属于动态测试，后者属于静态测试","D、都属于动态测试"],answer:"D"},
+            {q:cleanQuestion("线性数据结构不包括（   D   ）。"),options:["A、线性表","B、栈","C、队列","D、条目"],answer:"D"},
+            {q:cleanQuestion("信息具有时滞性和（   C   ）。"),options:["A、相对性","B、迅速性","C、时效性","D、增值性"],answer:"C"},
+            {q:cleanQuestion("下列属于存储过程特点的是（   D   ）。"),options:["A、降低工作效率","B、执行速度慢","C、使程序设计不规范","D、提高系统安全性"],answer:"D"},
+            {q:cleanQuestion("现在的很多网页页面集成了文字、声音、图片甚至动画等多种的信息元素，因此它被称为（   A   ）。"),options:["A、超媒体","B、超文本","C、多媒体","D、流媒体"],answer:"A"},
+            {q:cleanQuestion("利用匈牙利命名规则，cStuName代表变量是（   C   ）。"),options:["A、整型","B、数据类型","C、字符型","D、长整型"],answer:"C"},
+            {q:cleanQuestion("关于信息安全的内容，不包括（   B   ）。"),options:["A、操作系统安全","B、计算机机房安全","C、信息库安全","D、网络安全"],answer:"B"},
+            {q:cleanQuestion("下列关于算法的评价指标中，不正确的是（   D   ）。"),options:["A、正确性","B、易读性","C、高效率","D、单一性"],answer:"D"},
+            {q:cleanQuestion("算法的基本结构中不包括（   A   ）。"),options:["A、逻辑结构","B、选择结构","C、循环结构","D、顺序结构"],answer:"A"},
+            {q:cleanQuestion("第二代计算机所用电子元器件是（   B   ）。"),options:["A、电子管","B、晶体管","C、半导体","D、小规模集成电路"],answer:"B"},
+            {q:cleanQuestion("对文件的操作一般需要用到（   B   ）。"),options:["A、变量","B、流","C、数组","D、对象"],answer:"B"},
+            {q:cleanQuestion("在数据管理技术发展过程中，经历了三个阶段，下列（   D   ）的表述是错误的。"),options:["A、人工管理阶段","B、文件系统阶段","C、数据库管理系统阶段","D、智能化阶段"],answer:"D"},
+            {q:cleanQuestion("（   D   ）主要用于保存多媒体对象，比如图像、视频和声音。"),options:["A、BOOL","B、BYTE","C、BIT","D、BLOB"],answer:"D"},
+            {q:cleanQuestion("（   B   ）年代中期，中国研制成功一批晶体管计算机，并配制了ALGOL等语言的编译程序和其他系统软件。"),options:["A、50","B、60","C、70","D、80"],answer:"B"},
+            {q:cleanQuestion("计算机辅助制造简称（   B   ）。"),options:["A、CAD","B、CAM","C、CAN","D、CAI"],answer:"B"},
+            {q:cleanQuestion("下列说法中，错误的是（   D   ）"),options:["A、多线程用于实现开发","B、多线程是指一个程序的多个执行流","C、线程是一个程序的单个执行流","D、线程就是程序"],answer:"D"},
+            {q:cleanQuestion("C#中组件可以分为两类：即不具备图形界面的（   B   ）和具有用户界面的（      ）。"),options:["A、类库，类库","B、类库，控件","C、控件，类库","D、控件，控件"],answer:"B"},
+            {q:cleanQuestion("下列（   D   ）又称为程序框图。"),options:["A、设计流程图","B、N-S图","C、PDL图","D、程序流程图"],answer:"D"},
+            {q:cleanQuestion("（   D   ）是为了发现错误而执行程序的过程。"),options:["A、程序调试","B、程序编码","C、程序设计","D、程序测试"],answer:"D"},
+            {q:cleanQuestion("CPU 中有一个程序计数器(又称指令计数器)，它用于存放（   D   ）。"),options:["A、正在执行的指令的内容","B、下一条要执行的指令的内容","C、正在执行的指令的内存地址","D、下一条要执行的指令的内存地址"],answer:"D"},
+            {q:cleanQuestion("数据的最小单位是（   A   ）。"),options:["A、数据项","B、数据节","C、字节","D、字长"],answer:"A"},
+            {q:cleanQuestion("计算机中数据的表示形式是（   C   ）。"),options:["A、八进制","B、十进制","C、二进制","D、十六进制"],answer:"C"},
+            {q:cleanQuestion("（   A   ）是 Windows XP 中一种特殊的应用程序，不过它是在后台运行的。"),options:["A、服务","B、程序","C、进程","D、项目"],answer:"A"},
+            {q:cleanQuestion("黑盒测试又称为（   A   ）。"),options:["A、功能测试","B、结构测试","C、人工测试","D、自动测试"],answer:"A"},
+            {q:cleanQuestion("网上电话属于网络的（   A   ）功能。"),options:["A、计算机之间通信","B、资源共享","C、均衡负荷与颁布处理","D、综合信息服务"],answer:"A"},
+            {q:cleanQuestion("下列关于白盒测试法说法不正确的是（   D   ）。"),options:["A、对代码的测试比较彻底","B、不验证规格的正确性","C、最优化","D、无法揭示隐藏在代码中的错误"],answer:"D"},
+            {q:cleanQuestion("利用无线电发报机传递\"SOS\"的信息属于（   C   ）媒体表现形式。"),options:["A、传统形式的媒体","B、表述形式的媒体","C、模拟形式的媒体","D、数字形式的媒体"],answer:"C"},
+            {q:cleanQuestion("C#语言是（   B   ）公司针对.net平台才推出来的一门新语言。"),options:["A、惠普","B、微软","C、SUN","D、IBM"],answer:"B"},
+            {q:cleanQuestion("下列表示异步传输模式的是（   D   ）。"),options:["A、ATX","B、AXN","C、ATL","D、ATM"],answer:"D"},
+            {q:cleanQuestion("（   C   ）是在开发过程中对系统的约束。"),options:["A、测试","B、编码","C、设计","D、需求"],answer:"C"},
+            {q:cleanQuestion("如果是创建供多人使用的公用账号，应选择\"（   D   ）\"项。"),options:["A、密码永久有效","B、用户下次登录时须更改密码","C、账号暂时禁用","D、用户不得更改密码"],answer:"D"},
+            {q:cleanQuestion("LinkedList 其实也就是我们在数据结构中的（   A   ）？"),options:["A、链表","B、主表","C、从表","D、顺序表"],answer:"A"},
+            {q:cleanQuestion("软件测试若按用户要求划分，可分为（   B   ）。"),options:["A、黑盒测试和白盒测试","B、功能测试和性能测试","C、单元测试、集成测试和确认测试","D、自动测试和人工测试"],answer:"B"},
+            {q:cleanQuestion("CPU的（   A   ）是指在单位时间内（同一时间）能一次处理的二进制数的位数。"),options:["A、字长","B、主频","C、指令复杂程度","D、二级缓存"],answer:"A"},
+            {q:cleanQuestion("软件需求分析是软件开发（   B   ）的一个重要阶段。"),options:["A、中期","B、晚期","C、早期","D、结束后"],answer:"B"},
+            {q:cleanQuestion("要启动系统配置实用程序，需要在运行对话框中输入（   B   ）。"),options:["A、config","B、msconfig","C、cmd","D、ipconfig"],answer:"B"},
+            {q:cleanQuestion("诱导式交谈的实现手段是（   B   ）。"),options:["A、访谈","B、原型演示","C、调查表格","D、提交业务流程报告"],answer:"B"},
+            {q:cleanQuestion("Winsock2.0 的动态链接库为（   D   ）。"),options:["A、WS222.dll","B、WS322.dll","C、WS223.dll","D、WS232.dll"],answer:"D"},
+            {q:cleanQuestion("信息的基本特征之一（   A   ）是指信息是事物运动的状态和存在方式，而运动、发展、变化是宇宙的普遍规律。"),options:["A、普遍性","B、可传递性","C、可共享性","D、载体、方式可变性"],answer:"A"},
+            {q:cleanQuestion("交换式局域网的核心设备是（   B   ）。"),options:["A、中继器","B、局域网交换机","C、集线器","D、路由器"],answer:"B"},
+            {q:cleanQuestion("下列四种排序中（   D   ）的空间复杂度最大。"),options:["A、插入排序","B、冒泡排序","C、数据元素","D、数据变量"],answer:"D"},
+            {q:cleanQuestion("可以使用（   C   ）命令修改用户账号。"),options:["A、useradd","B、userdel","C、usermod","D、userfid"],answer:"C"}
+        ];
+
+        let userAnswers = {};
+        let startTime = Date.now();
+        let timerInterval;
+        let submitted = false;
+
+        function init() {
+            renderQuestions();
+            startTimer();
+            updateProgress();
+        }
+
+        function renderQuestions() {
+            const container = document.getElementById('questionsContainer');
+            container.innerHTML = questions.map((q, index) => `
+                <div class="question-card glass-panel rounded-xl p-6 shadow-md fade-in" id="q-${index}">
+                    <div class="flex items-start gap-4">
+                        <div class="flex-shrink-0 w-10 h-10 bg-gradient-to-br from-blue-500 to-indigo-600 rounded-lg flex items-center justify-center text-white font-bold shadow-md text-sm">
+                            ${index + 1}
+                        </div>
+                        <div class="flex-1">
+                            <h3 class="text-base font-medium text-gray-800 mb-3 leading-relaxed">${q.q}</h3>
+                            <div class="space-y-2">
+                                ${q.options.map((opt) => {
+                                    const val = opt.charAt(0);
+                                    return `
+                                    <label class="option-label flex items-center p-3 rounded-lg bg-white group">
+                                        <input type="radio" name="q${index}" value="${val}" 
+                                            onchange="selectAnswer(${index}, '${val}')"
+                                            class="option-input hidden">
+                                        <div class="option-content w-full flex items-center gap-3 rounded-lg p-2 transition-all border border-transparent">
+                                            <div class="w-5 h-5 rounded-full border-2 border-gray-300 flex items-center justify-center group-hover:border-blue-400 transition-colors">
+                                                <div class="w-2.5 h-2.5 rounded-full bg-white opacity-0 radio-dot"></div>
+                                            </div>
+                                            <span class="text-gray-700 text-sm">${opt}</span>
+                                        </div>
+                                    </label>
+                                    `;
+                                }).join('')}
+                            </div>
+                            <div class="answer-feedback mt-3 hidden rounded-lg p-3 text-sm font-medium" id="feedback-${index}"></div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+
+            document.querySelectorAll('.option-label').forEach(label => {
+                label.addEventListener('click', function() {
+                    if (submitted) return;
+                    const radio = this.querySelector('input[type="radio"]');
+                    if (radio) {
+                        radio.checked = true;
+                        radio.dispatchEvent(new Event('change'));
+                        const card = this.closest('.question-card');
+                        card.querySelectorAll('.radio-dot').forEach(d => d.style.opacity = '0');
+                        this.querySelector('.radio-dot').style.opacity = '1';
+                    }
+                });
+            });
+        }
+
+        function selectAnswer(qIndex, value) {
+            if (submitted) return;
+            userAnswers[qIndex] = value;
+            updateProgress();
+            const card = document.getElementById(`q-${qIndex}`);
+            if (card) card.classList.add('active');
+        }
+
+        function updateProgress() {
+            const answered = Object.keys(userAnswers).length;
+            const total = questions.length;
+            const percent = Math.round((answered / total) * 100);
+            document.getElementById('answeredCount').textContent = answered;
+            document.getElementById('unansweredCount').textContent = total - answered;
+            document.getElementById('progressPercent').textContent = percent + '%';
+            document.getElementById('progressBar').style.width = percent + '%';
+        }
+
+        function startTimer() {
+            timerInterval = setInterval(() => {
+                const elapsed = Math.floor((Date.now() - startTime) / 1000);
+                const hours = Math.floor(elapsed / 3600).toString().padStart(2, '0');
+                const minutes = Math.floor((elapsed % 3600) / 60).toString().padStart(2, '0');
+                const seconds = (elapsed % 60).toString().padStart(2, '0');
+                document.getElementById('timer').textContent = `${hours}:${minutes}:${seconds}`;
+            }, 1000);
+        }
+
+        function submitQuiz() {
+            const answered = Object.keys(userAnswers).length;
+            const total = questions.length;
+            if (answered < total) {
+                if (!confirm(`您还有 ${total - answered} 道题未作答，确定要提交吗？`)) return;
+            }
+            submitted = true;
+            clearInterval(timerInterval);
+
+            let correct = 0, wrong = 0, unanswered = 0;
+            const wrongList = [];
+
+            questions.forEach((q, index) => {
+                const userAns = userAnswers[index];
+                const isCorrect = userAns === q.answer;
+                const card = document.getElementById(`q-${index}`);
+                const feedback = document.getElementById(`feedback-${index}`);
+
+                const options = card.querySelectorAll('.option-label');
+                options.forEach(opt => {
+                    const input = opt.querySelector('input');
+                    const val = input.value;
+                    opt.classList.remove('correct-answer', 'wrong-answer', 'missed-answer');
+                    if (val === q.answer) opt.classList.add('correct-answer');
+                    else if (userAns === val && !isCorrect) opt.classList.add('wrong-answer');
+                });
+
+                feedback.classList.remove('hidden');
+                if (isCorrect) {
+                    correct++;
+                    feedback.className = 'answer-feedback mt-3 rounded-lg p-3 text-sm font-medium bg-green-50 text-green-700 border border-green-200';
+                    feedback.innerHTML = `✓ 回答正确！`;
+                } else if (!userAns) {
+                    unanswered++;
+                    feedback.className = 'answer-feedback mt-3 rounded-lg p-3 text-sm font-medium bg-yellow-50 text-yellow-700 border border-yellow-200';
+                    feedback.innerHTML = `⚠ 未作答。正确答案：${q.answer}`;
+                } else {
+                    wrong++;
+                    wrongList.push({id: index + 1, q: q.q, user: userAns, correct: q.answer});
+                    feedback.className = 'answer-feedback mt-3 rounded-lg p-3 text-sm font-medium bg-red-50 text-red-700 border border-red-200';
+                    feedback.innerHTML = `✗ 回答错误。您的答案：${userAns}，正确答案：${q.answer}`;
+                }
+            });
+
+            window.scrollTo({top: 0, behavior: 'smooth'});
+            showResults(correct, wrong, unanswered, wrongList);
+        }
+
+        function showResults(correct, wrong, unanswered, wrongList) {
+            const modal = document.getElementById('resultsModal');
+            const content = document.getElementById('resultsContent');
+            document.getElementById('resultScore').textContent = correct;
+            document.getElementById('resultCorrect').textContent = correct;
+            document.getElementById('resultWrong').textContent = wrong;
+            document.getElementById('resultUnanswered').textContent = unanswered;
+
+            const listContainer = document.getElementById('wrongQuestionsList');
+            if (wrongList.length === 0 && unanswered === 0) {
+                listContainer.innerHTML = '<div class="text-green-600 font-medium text-center py-4">🎉 恭喜！全部回答正确！</div>';
+            } else {
+                const items = [];
+                if (unanswered > 0) items.push(`<div class="text-yellow-600 font-medium mb-2">有 ${unanswered} 道题目未作答</div>`);
+                items.push(...wrongList.map(item => {
+                    const questionData = questions[item.id - 1];
+                    const optionsHtml = questionData.options.map(opt => {
+                        const optVal = opt.charAt(0);
+                        let className = 'text-gray-600';
+                        let prefix = '';
+                        if (optVal === item.correct) {
+                            className = 'text-green-600 font-medium bg-green-50 px-2 py-1 rounded';
+                            prefix = '✓ ';
+                        } else if (optVal === item.user) {
+                            className = 'text-red-600 line-through';
+                            prefix = '✗ ';
+                        }
+                        return `<div class="${className} text-xs py-1">${prefix}${opt}</div>`;
+                    }).join('');
+
+                    return `<div class="flex items-start gap-3 bg-white rounded-lg p-4 border border-gray-200 mb-3">
+                        <span class="flex-shrink-0 w-6 h-6 bg-red-100 text-red-600 rounded-full flex items-center justify-center text-xs font-bold">${item.id}</span>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-sm text-gray-800 font-medium mb-2">${item.q}</div>
+                            <div class="bg-gray-50 rounded-lg p-2 mb-2 space-y-1">
+                                <div class="text-xs text-gray-500 mb-1">选项：</div>
+                                ${optionsHtml}
+                            </div>
+                            <div class="flex gap-3 text-xs border-t border-gray-200 pt-2">
+                                <span class="text-red-600">您的答案：${item.user}</span>
+                                <span class="text-green-600 font-bold">正确答案：${item.correct}</span>
+                            </div>
+                        </div>
+                    </div>`;
+                }));
+                listContainer.innerHTML = items.join('');
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                content.classList.remove('scale-95', 'opacity-0');
+                content.classList.add('scale-100', 'opacity-100');
+            }, 10);
+        }
+
+        function closeResults() {
+            const modal = document.getElementById('resultsModal');
+            const content = document.getElementById('resultsContent');
+            content.classList.remove('scale-100', 'opacity-100');
+            content.classList.add('scale-95', 'opacity-0');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        }
+
+        function resetQuiz() {
+            if (confirm('确定要重置所有答题进度吗？')) location.reload();
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') submitQuiz();
+        });
+
+        init();
+    </script>
+</body>
+</html>
